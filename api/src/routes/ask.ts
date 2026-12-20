@@ -47,7 +47,7 @@ askRouter.post("/ask", asyncHandler(async (req, res) => {
     ],
   });
 
-  req.on("close", () => stream.abort());
+  res.on("close", () => { if (!res.writableEnded) stream.abort(); });
   stream.on("text", (text) => send("token", text));
 
   try {
