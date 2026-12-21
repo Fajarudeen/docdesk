@@ -6,8 +6,11 @@ name: docdesk-prod
 x-api-env: &api-env
   DATABASE_URL: postgres://docdesk:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/docdesk
   REDIS_HOST: redis
-  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}
+  LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
 
 services:
   db:

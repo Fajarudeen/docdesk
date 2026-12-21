@@ -29,7 +29,7 @@ flowchart LR
 - **Queue:** BullMQ + Redis; ingestion runs in its own worker process
 - **Database:** PostgreSQL 16 with pgvector (HNSW index) and a generated `tsvector` column for full-text search
 - **Embeddings:** all-MiniLM-L6-v2 (384 dimensions) through `@huggingface/transformers`, run locally: no extra API key and no per-call cost
-- **LLM:** Claude API (`@anthropic-ai/sdk`), model chosen by `CLAUDE_MODEL`
+- **LLM:** Claude API (`@anthropic-ai/sdk`) or Gemini (plain REST), chosen by `LLM_PROVIDER`; both sit behind one small interface in `api/src/lib/llm.ts`
 - **Frontend:** Next.js (App Router) and Tailwind CSS
 - **Tests:** Vitest. **Packaging:** Docker Compose
 
@@ -50,17 +50,25 @@ cd web && npm install && npm run dev
 
 Then add your Claude credentials (below), upload `samples/brightfield-handbook.pdf` in the UI, wait for **ready**, and ask something like "How many days of annual leave do staff get?". The first upload downloads the embedding model once.
 
-### Claude credentials
+### Model credentials
 
-Only `POST /api/ask` calls Claude; uploading, indexing and `npm run search` work without it. Put an API key from the Claude Console in `api/.env` as `ANTHROPIC_API_KEY=...` and restart `npm run dev`, or sign in once with `ant auth login`. The key stays in `api/.env`, which git ignores.
+Only `POST /api/ask` calls a model; uploading, indexing and `npm run search` work without one. Pick the provider with `LLM_PROVIDER` in `api/.env` and restart `npm run dev`. Keys stay in `api/.env`, which git ignores.
+
+- **Claude** (default, paid): `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` from the Claude Console, or sign in once with `ant auth login`.
+- **Gemini** (free tier available, with rate limits): `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...` from aistudio.google.com. `GEMINI_MODEL` defaults to `gemini-2.5-flash`.
+
+Answer quality and citation habits differ between models, so re-run the question set when you switch.
 
 ### Configuration (`api/.env`)
 
 `api/.env.example` lists every setting:
 
 ```bash
+LLM_PROVIDER=anthropic              # or gemini
 ANTHROPIC_API_KEY=                  # leave empty if you used `ant auth login`
 CLAUDE_MODEL=claude-opus-5-5
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
 DATABASE_URL=postgres://docdesk:docdesk@localhost:5433/docdesk
 REDIS_HOST=localhost
 REDIS_PORT=6379
@@ -150,7 +158,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 - **`role "docdesk" does not exist`:** the API reached a different Postgres. Check that `DATABASE_URL` uses the port from `docker-compose.yml`.
 - **npm 12 warns about install scripts:** nothing needs approving on a Mac. If the worker ever fails to load the model with an onnxruntime error, run `npm install-scripts approve onnxruntime-node` and `npm install` again.
 - **Embedding model download fails:** the first run fetches `Xenova/all-MiniLM-L6-v2` from huggingface.co. Check your connection or VPN, then upload again; the worker retries a failed document up to 3 times.
-- **`/api/ask` returns "Could not resolve authentication method":** set `ANTHROPIC_API_KEY` in `api/.env` (or run `ant auth login`) and restart `npm run dev`.
+- **`/api/ask` returns "Could not resolve authentication method":** set `ANTHROPIC_API_KEY` in `api/.env` (or run `ant auth login`), or switch to `LLM_PROVIDER=gemini` with a `GEMINI_API_KEY`, then restart `npm run dev`.
 - **`relation "documents" does not exist`:** the schema only runs on a new database volume. Reset with `docker compose down -v && docker compose up -d`, or apply `api/db/schema.sql` by hand.
 - **The browser says it can't reach the API:** check `NEXT_PUBLIC_API_URL`, and that `WEB_ORIGIN` in the API's settings matches the address of the web app.
 

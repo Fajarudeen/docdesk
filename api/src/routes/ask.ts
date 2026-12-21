@@ -1,13 +1,12 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { asyncHandler } from "../lib/http.js";
+import { createProvider, LlmError } from "../lib/llm.js";
 import { retrieve, type Source } from "../lib/retrieve.js";
 
-// Reads ANTHROPIC_API_KEY, or the profile saved by `ant auth login`.
-// Credentials are checked on the first request, so the rest of the API runs without them.
-const client = new Anthropic();
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+// Claude or Gemini, chosen by LLM_PROVIDER. Credentials are checked on the first request,
+// so the rest of the API runs without them.
+const llm = createProvider();
 
 const SYSTEM = `You answer questions about the user's documents using only the numbered sources provided.
 - Put a citation like [1] or [2][3] right after each statement, using the source numbers given.
@@ -46,7 +45,7 @@ askRouter.post("/ask", asyncHandler(async (req, res) => {
 
   const sources = await retrieve(question);
 
-  // Server-Sent Events: tokens stream to the client as Claude writes them.
+  // Server-Sent Events: tokens stream to the client as the model writes them.
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -69,7 +68,7 @@ askRouter.post("/ask", asyncHandler(async (req, res) => {
     })),
   );
 
-  // Nothing indexed yet: answer straight away instead of paying for a Claude call.
+  // Nothing indexed yet: answer straight away instead of paying for a model call.
   if (sources.length === 0) {
     send("token", `${NOT_FOUND} No documents are indexed yet.`);
     send("done", { stopReason: "no_sources", cited: [], unknownCitations: [] });
@@ -80,57 +79,40 @@ askRouter.post("/ask", asyncHandler(async (req, res) => {
     .map((s, i) => `[${i + 1}] (${s.title}, part ${s.chunkIndex + 1})\n${s.content}`)
     .join("\n\n");
 
-  const stream = client.beta.messages.stream({
-    model: MODEL,
-    max_tokens: 16000, // thinking also counts toward this, so leave room
-    output_config: { effort: "low" }, // short Q&A answers do well at low effort
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default", // if the model declines, the API retries on a fallback model
-    system: SYSTEM,
-    messages: [{ role: "user", content: `Sources:\n${context}\n\nQuestion: ${question}` }],
-  });
-
   // Stop generating (and paying for tokens) if the client disconnects before the answer ends.
   // This must listen on res: req's "close" has already fired once express.json() read the body.
+  const abort = new AbortController();
   res.on("close", () => {
-    if (!res.writableEnded) stream.abort();
-  });
-
-  stream.on("text", (text) => send("token", text));
-  stream.on("streamEvent", (event) => {
-    // A declined answer that the API retries on a fallback model shows up as a "fallback" block.
-    if (event.type === "content_block_start" && event.content_block.type === "fallback") {
-      send("notice", {
-        message: "Switched to a fallback model for the rest of this answer.",
-        model: event.content_block.to.model,
-      });
-    }
+    if (!res.writableEnded) abort.abort();
   });
 
   try {
-    const final = await stream.finalMessage();
-    const answer = final.content.map((b) => (b.type === "text" ? b.text : "")).join("");
-    if (final.stop_reason === "refusal") {
-      send("error", { message: "Claude declined to answer this question." });
-    }
-    const { cited, unknown } = citationsIn(answer, sources);
+    const result = await llm.stream({
+      system: SYSTEM,
+      user: `Sources:\n${context}\n\nQuestion: ${question}`,
+      signal: abort.signal,
+      onText: (text) => send("token", text),
+      onNotice: (notice) => send("notice", notice),
+    });
+    if (result.refused) send("error", { message: "The model declined to answer this question." });
+    const { cited, unknown } = citationsIn(result.text, sources);
     // One line per answer so token use (and cost) can be followed in the logs.
     console.log(
-      `ask: model=${final.model} stop=${final.stop_reason} in=${final.usage.input_tokens} out=${final.usage.output_tokens} ` +
+      `ask: provider=${llm.name} model=${result.model} stop=${result.stopReason} in=${result.usage.input} out=${result.usage.output} ` +
         `sources=${sources.length} cited=${cited.length} unknown=${unknown.length} question_chars=${question.length}`,
     );
     send("done", {
-      stopReason: final.stop_reason,
-      model: final.model,
+      stopReason: result.stopReason,
+      model: result.model,
       cited,
       unknownCitations: unknown,
-      usage: { input: final.usage.input_tokens, output: final.usage.output_tokens },
+      usage: result.usage,
     });
   } catch (err) {
-    if (err instanceof Anthropic.APIUserAbortError) return; // client left; nothing to send
+    if (abort.signal.aborted) return; // client left; nothing to send
     console.error("ask failed:", err instanceof Error ? err.message : err);
-    // SDK errors (missing credentials, 401, 429, overloaded) carry a useful message; anything else stays generic.
-    send("error", { message: err instanceof Anthropic.AnthropicError ? err.message : "Something went wrong" });
+    // LlmError messages are safe to show (missing key, 401, 429); anything else stays generic.
+    send("error", { message: err instanceof LlmError ? err.message : "Something went wrong" });
   } finally {
     if (!res.writableEnded) res.end();
   }
