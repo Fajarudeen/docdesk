@@ -12,7 +12,9 @@
     "search": "tsx --env-file-if-exists=.env src/scripts/search.ts",
     "ask": "tsx --env-file-if-exists=.env src/scripts/ask.ts",
     "start": "node --env-file-if-exists=.env --import tsx src/server.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "eval": "tsx --env-file-if-exists=.env eval/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
@@ -32,6 +34,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }

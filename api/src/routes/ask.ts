@@ -114,6 +114,11 @@ askRouter.post("/ask", asyncHandler(async (req, res) => {
       send("error", { message: "Claude declined to answer this question." });
     }
     const { cited, unknown } = citationsIn(answer, sources);
+    // One line per answer so token use (and cost) can be followed in the logs.
+    console.log(
+      `ask: model=${final.model} stop=${final.stop_reason} in=${final.usage.input_tokens} out=${final.usage.output_tokens} ` +
+        `sources=${sources.length} cited=${cited.length} unknown=${unknown.length} question_chars=${question.length}`,
+    );
     send("done", {
       stopReason: final.stop_reason,
       model: final.model,

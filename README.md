@@ -4,7 +4,7 @@ Ask questions about your own documents and get answers with numbered citations b
 
 Upload a PDF, Markdown or text file; a background worker extracts, chunks and embeds it into PostgreSQL with pgvector; then ask a question and Claude streams an answer over Server-Sent Events, citing the passages it used.
 
-> Status: work in progress (evening 5 of 7: web UI; answer checks still need Claude credentials).
+> Status: work in progress (evening 6 of 7: hybrid search, tests and eval; answer checks still need Claude credentials).
 
 ## Stack
 
@@ -99,6 +99,21 @@ Or, easier to read, `npm run ask -- "How many days of annual leave do staff get?
 
 The stream sends `sources` (the numbered chunks given to Claude, with chunk ids and scores), then `token` events as the answer is written, then `done` with `cited` (which `[n]` markers the answer used, mapped to chunk ids) and `unknownCitations` (any number with no matching source). If the browser or curl disconnects, the Claude call is stopped so it stops using tokens. Test questions with expected answers are in `docs/evening3-questions.md`.
 
+### Search, tests and eval
+
+Retrieval is hybrid: the question is embedded for a pgvector cosine search and also turned into an OR query for Postgres full-text search (the `tsv` column). The top 30 of each are merged and ranked by `0.7 x vector score + 0.3 x text rank`, and the best 6 go to Claude. `npm run search -- "question"` shows both scores for each chunk.
+
+```bash
+cd api
+npm test               # Vitest: chunker, query builder, hybrid retrieval, idempotent ingest (needs docker compose up)
+npm run eval           # is the right handbook part in the top 6? hybrid vs vector-only
+npm run eval -- --write  # also saves docs/eval-results.md
+```
+
+Ingest is idempotent: the worker replaces a document's chunks in one transaction, so a retried job never leaves duplicates and a failure keeps the old chunks. Each answer logs one line with model, stop reason, input and output tokens, and how many sources it cited.
+
+The eval uses the 12 questions in `docs/evening3-questions.md`. On the sample handbook both modes put the right part first for all 11 answerable questions, so the eval cannot yet tell hybrid from vector-only: the handbook has only 4 chunks. It needs a larger document set to show a difference.
+
 ### Limits and validation
 
 - `POST /api/ask` accepts `{ "question": "..." }` with 3 to 1000 characters (trimmed). Anything else gets `400`; a body over 16 KB gets `413`; invalid JSON gets `400`.
@@ -130,7 +145,9 @@ docdesk/
     db/schema.sql        tables and indexes (run on first `docker compose up`)
     .env.example
   web/                   Next.js + Tailwind UI (app/, components/, lib/api.ts)
-  docs/                  evening3-questions.md, test questions and expected answers
+  api/eval/              retrieval eval (npm run eval)
+  api/test/              Vitest tests
+  docs/                  evening3-questions.md, eval-results.md, test questions and expected answers
   samples/               brightfield-handbook.pdf, a made-up handbook to test with
   docker-compose.yml     pgvector/pgvector:pg16 + redis:7
 ```
@@ -146,4 +163,4 @@ docdesk/
 
 ## Next steps
 
-The Next.js UI (evening 5), hybrid search with an eval set (evening 6), and deployment (evening 7).
+Docker images, a demo mode and deployment (evening 7).

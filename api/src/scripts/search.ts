@@ -14,7 +14,7 @@ try {
   if (sources.length === 0) console.log("No ready documents yet. Upload one first.");
   sources.forEach((s, i) => {
     const preview = s.content.replace(/\s+/g, " ").slice(0, 160);
-    console.log(`[${i + 1}] score ${s.score.toFixed(3)}  ${s.title}  part ${s.chunkIndex + 1} (chunk id ${s.chunkId})`);
+    console.log(`[${i + 1}] score ${s.score.toFixed(3)} (vector ${s.vectorScore.toFixed(3)}, text ${s.textScore.toFixed(3)})  ${s.title}  part ${s.chunkIndex + 1} (chunk id ${s.chunkId})`);
     console.log(`    ${preview}...\n`);
   });
 } finally {

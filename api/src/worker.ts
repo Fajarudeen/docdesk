@@ -1,11 +1,9 @@
 import { UnrecoverableError, Worker } from "bullmq";
 import { extractText } from "unpdf";
 import { createRedis, type IngestJob } from "./queue.js";
-import { pool, toVector } from "./lib/db.js";
+import { pool } from "./lib/db.js";
 import { chunkText } from "./lib/chunk.js";
-import { embed } from "./lib/embed.js";
-
-const BATCH = 16;
+import { storeChunks } from "./lib/ingest.js";
 
 async function readText(filename: string, buf: Buffer): Promise<string> {
   if (filename.toLowerCase().endsWith(".pdf")) {
@@ -22,8 +20,6 @@ const worker = new Worker<IngestJob>(
     const tag = `[doc ${documentId}] ${filename}`;
     console.log(`${tag}: started (attempt ${job.attemptsMade + 1})`);
     await pool.query("UPDATE documents SET status = 'processing', error = NULL WHERE id = $1", [documentId]);
-    // A retried job starts clean, so retries never duplicate chunks.
-    await pool.query("DELETE FROM chunks WHERE document_id = $1", [documentId]);
 
     const text = await readText(filename, Buffer.from(base64, "base64"));
     const chunks = chunkText(text);
@@ -34,24 +30,11 @@ const worker = new Worker<IngestJob>(
     }
     console.log(`${tag}: ${text.length} characters -> ${chunks.length} chunks`);
 
-    for (let i = 0; i < chunks.length; i += BATCH) {
-      const batch = chunks.slice(i, i + BATCH);
-      const vectors = await embed(batch);
-      // One INSERT per batch instead of one per chunk.
-      const params: unknown[] = [];
-      const values = batch.map((content, j) => {
-        params.push(documentId, i + j, content, toVector(vectors[j]));
-        const p = j * 4;
-        return `($${p + 1}, $${p + 2}, $${p + 3}, $${p + 4}::vector)`;
-      });
-      await pool.query(
-        `INSERT INTO chunks (document_id, chunk_index, content, embedding) VALUES ${values.join(", ")}`,
-        params,
-      );
-      const done = i + batch.length;
-      await job.updateProgress(Math.round((done / chunks.length) * 100));
-      console.log(`${tag}: embedded ${done}/${chunks.length}`);
-    }
+    // Replaces any chunks from an earlier attempt in one transaction, so retries never duplicate them.
+    await storeChunks(documentId, chunks, async (done, total) => {
+      await job.updateProgress(Math.round((done / total) * 100));
+      console.log(`${tag}: embedded ${done}/${total}`);
+    });
 
     await pool.query("UPDATE documents SET status = 'ready' WHERE id = $1", [documentId]);
     console.log(`${tag}: ready`);
