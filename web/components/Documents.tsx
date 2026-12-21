@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listDocuments, uploadDocument, type Doc } from "@/lib/api";
+import { getConfig, listDocuments, uploadDocument, type Config, type Doc } from "@/lib/api";
 
 const badge: Record<Doc["status"], string> = {
   queued: "bg-stone-200 text-stone-700",
@@ -15,6 +15,13 @@ export function Documents({ onReadyCount }: { onReadyCount: (n: number) => void 
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    getConfig().then(setConfig).catch(() => setConfig({ demo: false, uploads: "open" }));
+    setPassword(sessionStorage.getItem("demoPassword") ?? "");
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -44,7 +51,7 @@ export function Documents({ onReadyCount }: { onReadyCount: (n: number) => void 
     setUploading(true);
     setError(null);
     try {
-      await uploadDocument(file);
+      await uploadDocument(file, password || undefined);
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
@@ -57,6 +64,25 @@ export function Documents({ onReadyCount }: { onReadyCount: (n: number) => void 
   return (
     <section>
       <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Documents</h2>
+      {config?.uploads === "disabled" && (
+        <p className="mt-3 rounded-lg bg-stone-100 px-3 py-3 text-sm text-stone-600">
+          This is a demo: uploads are turned off. Ask questions about the documents below.
+        </p>
+      )}
+      {config?.uploads === "password" && (
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            sessionStorage.setItem("demoPassword", e.target.value);
+          }}
+          placeholder="Demo password to upload"
+          autoComplete="off"
+          className="mt-3 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-indigo-400"
+        />
+      )}
+      {config?.uploads !== "disabled" && (
       <label
         className={`mt-3 flex cursor-pointer flex-col items-center rounded-lg border-2 border-dashed border-stone-300 bg-white px-4 py-6 text-center text-sm text-stone-600 hover:border-stone-400 ${uploading ? "opacity-60" : ""}`}
       >
@@ -71,6 +97,7 @@ export function Documents({ onReadyCount }: { onReadyCount: (n: number) => void 
           onChange={(e) => void onFile(e.target.files?.[0])}
         />
       </label>
+      )}
       {error && (
         <p role="alert" className="mt-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}

@@ -53,10 +53,19 @@ export async function listDocuments(): Promise<Doc[]> {
   return res.json();
 }
 
-export async function uploadDocument(file: File): Promise<void> {
+export type Config = { demo: boolean; uploads: "open" | "password" | "disabled" };
+
+export async function getConfig(): Promise<Config> {
+  const res = await fetch(`${API}/api/config`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+export async function uploadDocument(file: File, demoPassword?: string): Promise<void> {
   const body = new FormData();
   body.append("file", file);
-  const res = await fetch(`${API}/api/documents`, { method: "POST", body });
+  const headers: Record<string, string> = demoPassword ? { "X-Demo-Password": demoPassword } : {};
+  const res = await fetch(`${API}/api/documents`, { method: "POST", body, headers });
   if (!res.ok) throw new Error(await errorMessage(res));
 }
 

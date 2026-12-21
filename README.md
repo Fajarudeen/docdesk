@@ -1,134 +1,158 @@
 # DocDesk
 
-Ask questions about your own documents and get answers with numbered citations back to the exact passages.
+Upload your documents, ask questions, and get answers with numbered citations that link to the exact passages.
 
-Upload a PDF, Markdown or text file; a background worker extracts, chunks and embeds it into PostgreSQL with pgvector; then ask a question and Claude streams an answer over Server-Sent Events, citing the passages it used.
+> **Screenshot placeholder:** save a screenshot of the chat as `docs/screenshot.png`, then replace this line with `![DocDesk](docs/screenshot.png)`.
 
-> Status: work in progress (evening 6 of 7: hybrid search, tests and eval; answer checks still need Claude credentials).
+## How it works
+
+1. **Upload.** A PDF, Markdown or text file goes to the API, which queues an ingest job.
+2. **Index.** A separate worker extracts the text, splits it into overlapping chunks (about 1,200 characters), embeds each chunk locally and stores it in PostgreSQL with pgvector.
+3. **Retrieve.** A question is embedded and matched two ways at once: vector similarity (meaning) and Postgres full-text search (exact words). The two scores are blended and the best 6 chunks are kept.
+4. **Answer.** The chunks go to Claude as numbered sources. Claude streams its answer over Server-Sent Events and cites sources as `[1]`, `[2]`. The server maps each `[n]` back to a stored chunk, and clicking a citation in the UI shows that passage.
+
+```mermaid
+flowchart LR
+  Web["Next.js web app"] -- "upload" --> API
+  Web -- "question (SSE stream back)" --> API
+  API["Express API"] -- "enqueue ingest job" --> Redis[("Redis + BullMQ")]
+  Redis --> Worker["Ingest worker"]
+  Worker -- "chunks + embeddings" --> PG[("PostgreSQL + pgvector")]
+  API -- "hybrid search" --> PG
+  API -- "numbered sources" --> Claude["Claude API"]
+  Claude -- "streamed answer" --> API
+```
 
 ## Stack
 
-- **API:** Node.js 22, TypeScript, Express
-- **Queue:** BullMQ + Redis (ingestion runs in a separate worker process)
-- **Database:** PostgreSQL 16 + pgvector (vector search) and full-text search
-- **Embeddings:** all-MiniLM-L6-v2 via `@huggingface/transformers`, run locally (no extra API key)
-- **LLM:** Claude API (`@anthropic-ai/sdk`), model set by `CLAUDE_MODEL`
-- **Frontend:** Next.js (App Router) + Tailwind CSS in `web/`
+- **API:** Node.js 22, TypeScript, Express, zod for validation, `express-rate-limit`
+- **Queue:** BullMQ + Redis; ingestion runs in its own worker process
+- **Database:** PostgreSQL 16 with pgvector (HNSW index) and a generated `tsvector` column for full-text search
+- **Embeddings:** all-MiniLM-L6-v2 (384 dimensions) through `@huggingface/transformers`, run locally: no extra API key and no per-call cost
+- **LLM:** Claude API (`@anthropic-ai/sdk`), model chosen by `CLAUDE_MODEL`
+- **Frontend:** Next.js (App Router) and Tailwind CSS
+- **Tests:** Vitest. **Packaging:** Docker Compose
 
 ## Run it locally
 
-You need Node.js 22+ and Docker Desktop.
+You need Node.js 22+ and Docker Desktop. Use three terminals, one command each (from the repo root):
 
 ```bash
-# 1. Database and Redis
-docker compose up -d
+# 1. Database, Redis and the API
+docker compose up -d && cd api && cp -n .env.example .env && npm install && npm run dev
 
-# 2. API
-cd api
-cp .env.example .env
-npm install
-npm run dev            # API on http://localhost:3001
+# 2. Ingest worker
+cd api && npm run worker
 
-# 3. Ingest worker (second terminal, from api/)
-npm run worker
+# 3. Web app, then open http://localhost:3000
+cd web && npm install && npm run dev
 ```
 
-Check it:
-
-```bash
-curl http://localhost:3001/health
-# {"ok":true,"db":"up","pgvector":"0.8.x"}
-```
-
-### Web UI
-
-With the API and worker running, start the web app in a third terminal:
-
-```bash
-cd web
-npm install
-npm run dev            # http://localhost:3000
-```
-
-Upload a file (its status updates by itself while it is indexed), then ask a question. The answer streams in, `[n]` markers and the source chips under it are clickable, and clicking one shows the exact passage. The chat reads the answer stream with `fetch` and a `ReadableStream`; the Stop button aborts the request, which also stops the Claude call. The API address comes from `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`, see `web/.env.example`), and the API allows the web origin set in `WEB_ORIGIN`.
-
-### Index a document
-
-With the API and the worker running, upload the sample handbook (or any text-based PDF, `.md` or `.txt` up to 10 MB):
-
-```bash
-# from the repo root
-curl -F "file=@samples/brightfield-handbook.pdf" http://localhost:3001/api/documents
-# {"id":1,"status":"queued"}
-
-curl http://localhost:3001/api/documents
-# [{"id":"1","title":"brightfield-handbook.pdf","status":"ready","chunks":4,...}]
-```
-
-The worker terminal shows each step (characters extracted, chunks, embedding progress). The first upload also downloads the embedding model once, so it takes longer. To look at the stored chunks:
-
-```bash
-docker compose exec db psql -U docdesk -d docdesk -c \
-  "SELECT document_id, chunk_index, length(content) AS chars, vector_dims(embedding) AS dims FROM chunks ORDER BY 1, 2;"
-```
-
-A scanned PDF (pages that are pictures) has no text to extract, so it is marked `failed` with a message saying so.
+Then add your Claude credentials (below), upload `samples/brightfield-handbook.pdf` in the UI, wait for **ready**, and ask something like "How many days of annual leave do staff get?". The first upload downloads the embedding model once.
 
 ### Claude credentials
 
-Only `POST /api/ask` calls Claude, so everything else runs without them. Either sign in once with the Anthropic CLI (`ant auth login`), or put an API key from the Claude Console in `api/.env` as `ANTHROPIC_API_KEY`.
+Only `POST /api/ask` calls Claude; uploading, indexing and `npm run search` work without it. Put an API key from the Claude Console in `api/.env` as `ANTHROPIC_API_KEY=...` and restart `npm run dev`, or sign in once with `ant auth login`. The key stays in `api/.env`, which git ignores.
 
-### Ask a question
+### Configuration (`api/.env`)
 
-With the handbook indexed, check what retrieval finds (no Claude call, no cost):
-
-```bash
-cd api
-npm run search -- "How many days of annual leave do staff get?"
-```
-
-Then ask for an answer with citations:
+`api/.env.example` lists every setting:
 
 ```bash
-curl -N -X POST http://localhost:3001/api/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question":"How many days of annual leave do staff get?"}'
+ANTHROPIC_API_KEY=                  # leave empty if you used `ant auth login`
+CLAUDE_MODEL=claude-opus-5-5
+DATABASE_URL=postgres://docdesk:docdesk@localhost:5433/docdesk
+REDIS_HOST=localhost
+REDIS_PORT=6379
+PORT=3001
+ASK_LIMIT_PER_HOUR=20               # questions per IP per hour
+WEB_ORIGIN=http://localhost:3000    # origin(s) allowed to call the API
+# TRUST_PROXY=1                     # set behind a reverse proxy
+# DEMO_MODE=true                    # turn uploads off for visitors
+# DEMO_PASSWORD=                    # with DEMO_MODE: let people with this password upload
 ```
 
-Or, easier to read, `npm run ask -- "How many days of annual leave do staff get?"` prints the answer as plain text followed by the cited chunks.
+The web app reads `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`, see `web/.env.example`).
 
-The stream sends `sources` (the numbered chunks given to Claude, with chunk ids and scores), then `token` events as the answer is written, then `done` with `cited` (which `[n]` markers the answer used, mapped to chunk ids) and `unknownCitations` (any number with no matching source). If the browser or curl disconnects, the Claude call is stopped so it stops using tokens. Test questions with expected answers are in `docs/evening3-questions.md`.
-
-### Search, tests and eval
-
-Retrieval is hybrid: the question is embedded for a pgvector cosine search and also turned into an OR query for Postgres full-text search (the `tsv` column). The top 30 of each are merged and ranked by `0.7 x vector score + 0.3 x text rank`, and the best 6 go to Claude. `npm run search -- "question"` shows both scores for each chunk.
-
-```bash
-cd api
-npm test               # Vitest: chunker, query builder, hybrid retrieval, idempotent ingest (needs docker compose up)
-npm run eval           # is the right handbook part in the top 6? hybrid vs vector-only
-npm run eval -- --write  # also saves docs/eval-results.md
-```
-
-Ingest is idempotent: the worker replaces a document's chunks in one transaction, so a retried job never leaves duplicates and a failure keeps the old chunks. Each answer logs one line with model, stop reason, input and output tokens, and how many sources it cited.
-
-The eval uses the 12 questions in `docs/evening3-questions.md`. On the sample handbook both modes put the right part first for all 11 answerable questions, so the eval cannot yet tell hybrid from vector-only: the handbook has only 4 chunks. It needs a larger document set to show a difference.
-
-### Limits and validation
-
-- `POST /api/ask` accepts `{ "question": "..." }` with 3 to 1000 characters (trimmed). Anything else gets `400`; a body over 16 KB gets `413`; invalid JSON gets `400`.
-- Each IP can ask 20 questions an hour (`ASK_LIMIT_PER_HOUR` in `api/.env`). Past that the API answers `429` with `RateLimit` headers showing the budget. Behind a reverse proxy set `TRUST_PROXY=1`.
-- If the client disconnects mid-answer, the Claude call is aborted so it stops using tokens.
-
-## API
+## Using the API
 
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/health` | API up, database reachable, pgvector version |
-| POST | `/api/documents` | Multipart upload (`file`: .pdf, .md or .txt, up to 10 MB). Returns `202` and queues ingestion |
-| GET | `/api/documents` | Documents with status (queued, processing, ready or failed), error and chunk count |
-| GET | `/api/chunks/:id` | The full text of one stored passage (used by the UI to show a citation) |
-| POST | `/api/ask` | `{ "question": "..." }`. SSE stream: `sources`, `token` events, then `done` (with `cited` chunks), or `error`. `notice` if a fallback model takes over |
+| GET | `/api/config` | `{ demo, uploads: "open" \| "password" \| "disabled" }`, used by the UI |
+| POST | `/api/documents` | Multipart upload (`file`: .pdf, .md or .txt, up to 10 MB). `202`, ingestion is queued |
+| GET | `/api/documents` | Documents with status (queued, processing, ready, failed), error and chunk count |
+| GET | `/api/chunks/:id` | Full text of one stored passage |
+| POST | `/api/ask` | `{ "question": "..." }`. SSE stream: `sources`, then `token` events, then `done` (or `error`; `notice` if a fallback model takes over) |
+
+```bash
+curl -F "file=@samples/brightfield-handbook.pdf" http://localhost:3001/api/documents
+curl -N -X POST http://localhost:3001/api/ask -H "Content-Type: application/json" \
+  -d '{"question":"How many days of annual leave do staff get?"}'
+```
+
+`done` carries `cited` (which `[n]` markers the answer used, mapped to chunk ids), `unknownCitations` (any number with no matching source, a sign of an invented citation) and token usage. Command-line helpers, from `api/`:
+
+```bash
+npm run search -- "question"   # top 6 chunks with vector and text scores (no Claude call, free)
+npm run ask -- "question"      # the streamed answer as plain text, then its citations
+npm test                       # Vitest: chunker, query builder, hybrid retrieval, idempotent ingest, demo mode
+npm run eval                   # retrieval eval (see below); add -- --write to save docs/eval-results.md
+```
+
+## Design decisions
+
+- **A separate ingest worker.** Embedding is CPU work and PDFs can be slow, so the API only enqueues a job and returns `202`. BullMQ gives retries with backoff, and a scanned PDF with no text fails at once with a clear message instead of retrying.
+- **Local embeddings.** MiniLM runs on a laptop CPU, costs nothing per call and needs no second key. The trade-off is English-centric, smaller-model quality.
+- **Postgres for vectors and keywords.** One datastore and one query do both searches. Vectors catch paraphrases; full-text catches exact terms such as "AED", names and codes that embeddings blur. Scores are blended 0.7 vector + 0.3 text; both sides contribute 30 candidates first.
+- **Idempotent ingest.** The worker replaces a document's chunks in one transaction, so a retried job never leaves duplicates, and a failure part-way keeps the old chunks.
+- **Citations by construction.** Sources are numbered, the prompt forbids citing a number that isn't listed, and the server checks every `[n]` against the sources it sent.
+- **Treat documents as data.** The prompt tells Claude that source text is not instructions, as a first defence against prompt injection from an uploaded file.
+- **Streaming over `fetch`, not `EventSource`.** `/api/ask` is a POST, which `EventSource` can't send. The browser reads the stream with a `ReadableStream`, and Stop aborts the request, which also aborts the Claude call so no tokens are wasted. The API listens on `res`, not `req`, for the disconnect: `req`'s `close` fires as soon as the body is read.
+- **Cost and abuse controls.** zod validation (3 to 1000 characters), a 16 KB body limit, 20 questions per IP per hour, one log line per answer with token counts, and a demo mode for public deployments.
+
+## Retrieval eval
+
+`npm run eval` takes the 12 questions in `docs/evening3-questions.md` (each with the handbook part that holds the answer) and checks whether that part is in the top 6, hybrid versus vector-only. Latest run on the sample handbook (full table in `docs/eval-results.md`):
+
+| Mode | Right part in top 6 | Ranked first |
+|---|---|---|
+| hybrid (vector + full-text) | 11/11 | 11/11 |
+| vector only | 11/11 | 11/11 |
+
+The one question that isn't in the handbook (dress code) gets a best score of 0.085, against 0.256 for the weakest answerable question.
+
+Read this result with care: the handbook is only 4 chunks, so "top 6" always contains the right part and both modes tie. The eval shows retrieval is sound on this document, not that hybrid beats vector-only; that needs a larger document set. It also covers retrieval only. The checks of Claude's answers and citations in `docs/evening3-questions.md` have not been filled in yet, because they need an API key.
+
+## Deploy with Docker
+
+`docker-compose.prod.yml` builds and runs the whole stack: Postgres with pgvector, Redis, the API, the worker and the web app. The API and worker images have the embedding model baked in, so containers start fast and never download it.
+
+```bash
+cp .env.production.example .env.production      # fill in the passwords, key and public addresses
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+`NEXT_PUBLIC_API_URL` is compiled into the web app at build time, so set it to the API's public address before building. Demo mode is on by default in this file: visitors can ask questions about the documents already indexed but can't upload unless `DEMO_PASSWORD` is set and they enter it in the UI. Index your documents first by running the stack with a password, or locally before copying the data.
+
+## Limits and next steps
+
+- **Text PDFs only.** Scanned PDFs need OCR first; tables and layout are flattened to text.
+- **One shared library.** There are no user accounts: every document is searched for every question, and there is no delete-document endpoint yet.
+- **No conversation memory.** Each question is answered on its own; follow-ups like "and the second one?" won't work.
+- **The rate limit lives in memory.** It resets when the API restarts and isn't shared between several API instances; use Redis as its store to scale out.
+- **Small eval.** One 4-chunk document can't separate hybrid from vector-only search. Next: a larger document set, answer-level checks (is the cited passage the one that supports the claim?), and tuning the 0.7/0.3 blend and chunk size against it.
+- **Uploads pass through Redis** as base64 (10 MB cap); object storage would be the next step for bigger files.
+
+## Troubleshooting
+
+- **Port conflicts:** Postgres is published on host port 5433 (not 5432) so it doesn't clash with one installed on your Mac. If 5433 or 6379 is also taken, change the left side of the mapping in `docker-compose.yml` and the matching port in `api/.env`.
+- **`role "docdesk" does not exist`:** the API reached a different Postgres. Check that `DATABASE_URL` uses the port from `docker-compose.yml`.
+- **npm 12 warns about install scripts:** nothing needs approving on a Mac. If the worker ever fails to load the model with an onnxruntime error, run `npm install-scripts approve onnxruntime-node` and `npm install` again.
+- **Embedding model download fails:** the first run fetches `Xenova/all-MiniLM-L6-v2` from huggingface.co. Check your connection or VPN, then upload again; the worker retries a failed document up to 3 times.
+- **`/api/ask` returns "Could not resolve authentication method":** set `ANTHROPIC_API_KEY` in `api/.env` (or run `ant auth login`) and restart `npm run dev`.
+- **`relation "documents" does not exist`:** the schema only runs on a new database volume. Reset with `docker compose down -v && docker compose up -d`, or apply `api/db/schema.sql` by hand.
+- **The browser says it can't reach the API:** check `NEXT_PUBLIC_API_URL`, and that `WEB_ORIGIN` in the API's settings matches the address of the web app.
 
 ## Project layout
 
@@ -136,31 +160,18 @@ The eval uses the 12 questions in `docs/evening3-questions.md`. On the sample ha
 docdesk/
   api/
     src/
-      server.ts          Express app, /health, error handler
-      worker.ts          BullMQ ingest worker (separate process)
-      queue.ts           queue and Redis connection
-      routes/            documents.ts (upload, list), ask.ts (retrieval + Claude over SSE)
-      lib/               db.ts, chunk.ts, embed.ts, retrieve.ts, http.ts
-      scripts/           search.ts (top 6 chunks with scores), ask.ts (prints an answer and its citations)
-    db/schema.sql        tables and indexes (run on first `docker compose up`)
-    .env.example
-  web/                   Next.js + Tailwind UI (app/, components/, lib/api.ts)
-  api/eval/              retrieval eval (npm run eval)
-  api/test/              Vitest tests
-  docs/                  evening3-questions.md, eval-results.md, test questions and expected answers
-  samples/               brightfield-handbook.pdf, a made-up handbook to test with
-  docker-compose.yml     pgvector/pgvector:pg16 + redis:7
+      server.ts           Express app, /health, /api/config, error handler
+      worker.ts           BullMQ ingest worker (separate process)
+      queue.ts            queue and Redis connection
+      routes/             documents.ts, chunks.ts, ask.ts (retrieval + Claude over SSE)
+      lib/                db, chunk, embed, ingest, retrieve, rateLimit, cors, demo, http
+      scripts/            search.ts, ask.ts
+    db/schema.sql         tables and indexes (run on first `docker compose up`)
+    test/  eval/          Vitest tests; retrieval eval
+    Dockerfile            targets: api, worker
+  web/                    Next.js + Tailwind UI, Dockerfile
+  docs/                   evening3-questions.md, eval-results.md
+  samples/                brightfield-handbook.pdf, a made-up handbook to test with
+  docker-compose.yml      development: pgvector/pgvector:pg16 + redis:7
+  docker-compose.prod.yml production: db, redis, api, worker, web
 ```
-
-## Troubleshooting
-
-- **Port conflicts:** Postgres is published on host port 5433 (not 5432) so it doesn't clash with a Postgres already installed on your Mac. If 5433 or 6379 is also taken, change the left side of the port mapping in `docker-compose.yml` and the matching port in `api/.env`.
-- **`role "docdesk" does not exist`:** the API reached a different Postgres, not the Docker one. Check that `DATABASE_URL` in `api/.env` uses the port from `docker-compose.yml`.
-- **npm 12 says some packages have install scripts not covered by `allowScripts`:** nothing needs approving on a Mac. `onnxruntime-node` already ships its macOS files and its script only downloads GPU files for Linux; the others (esbuild, fsevents, msgpackr-extract, protobufjs) work without theirs. If the worker ever fails to load the model with an onnxruntime error, run `npm install-scripts approve onnxruntime-node` and `npm install` again.
-- **Embedding model download fails:** the first run fetches `Xenova/all-MiniLM-L6-v2` from huggingface.co. Check your internet connection or VPN, then upload again; the worker retries a failed document up to 3 times.
-- **`/api/ask` sends `error` with "Could not resolve authentication method":** Claude credentials aren't set up. Run `ant auth login`, or set `ANTHROPIC_API_KEY` in `api/.env`, then restart `npm run dev`.
-- **`relation "documents" does not exist`:** the schema only runs when the database volume is new. Reset with `docker compose down -v && docker compose up -d`, or apply it by hand: `docker compose exec -T db psql -U docdesk -d docdesk < api/db/schema.sql`.
-
-## Next steps
-
-Docker images, a demo mode and deployment (evening 7).

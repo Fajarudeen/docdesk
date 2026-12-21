@@ -1,0 +1,75 @@
+# Production stack: database, queue, API, worker and web app, all built from this repo.
+#   cp .env.production.example .env.production   (then fill it in)
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+name: docdesk-prod
+
+x-api-env: &api-env
+  DATABASE_URL: postgres://docdesk:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/docdesk
+  REDIS_HOST: redis
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}
+  CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: docdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: docdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./api/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docdesk -d docdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: { context: ./api, target: api }
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PORT: 3001
+      WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN to the public address of the web app}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ASK_LIMIT_PER_HOUR: ${ASK_LIMIT_PER_HOUR:-20}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    ports: ["${API_PORT:-3001}:3001"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: { context: ./api, target: worker }
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?set NEXT_PUBLIC_API_URL to the public address of the API}
+    restart: unless-stopped
+    ports: ["${WEB_PORT:-3000}:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  redisdata:
