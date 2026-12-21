@@ -1,3 +1,5 @@
+// Prints the chunks retrieval finds for a question, with scores, without calling Claude.
+// Usage (from api/): npm run search -- "How many days of annual leave do staff get?"
 import { pool } from "../lib/db.js";
 import { retrieve } from "../lib/retrieve.js";
 
@@ -8,11 +10,12 @@ if (!question) {
 }
 
 try {
-  const sources = await retrieve(question, 6);
-  console.log(`Top ${sources.length} chunks for: ${question}\n`);
+  const sources = await retrieve(question);
+  if (sources.length === 0) console.log("No ready documents yet. Upload one first.");
   sources.forEach((s, i) => {
-    console.log(`[${i + 1}] score ${Number(s.score).toFixed(3)}  chunk id ${s.id}  (${s.title})`);
-    console.log(`    ${s.content.replace(/\s+/g, " ").slice(0, 160)}...\n`);
+    const preview = s.content.replace(/\s+/g, " ").slice(0, 160);
+    console.log(`[${i + 1}] score ${s.score.toFixed(3)}  ${s.title}  part ${s.chunkIndex + 1} (chunk id ${s.chunkId})`);
+    console.log(`    ${preview}...\n`);
   });
 } finally {
   await pool.end();

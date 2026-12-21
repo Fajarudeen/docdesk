@@ -4,7 +4,7 @@ Ask questions about your own documents and get answers with numbered citations b
 
 Upload a PDF, Markdown or text file; a background worker extracts, chunks and embeds it into PostgreSQL with pgvector; then ask a question and Claude streams an answer over Server-Sent Events, citing the passages it used.
 
-> Status: work in progress (evening 2 of 7: upload and background indexing).
+> Status: work in progress (evening 3 of 7: retrieval and cited answers; retrieval checked, answers need Claude credentials).
 
 ## Stack
 
@@ -66,6 +66,27 @@ A scanned PDF (pages that are pictures) has no text to extract, so it is marked 
 
 Only `POST /api/ask` calls Claude, so everything else runs without them. Either sign in once with the Anthropic CLI (`ant auth login`), or put an API key from the Claude Console in `api/.env` as `ANTHROPIC_API_KEY`.
 
+### Ask a question
+
+With the handbook indexed, check what retrieval finds (no Claude call, no cost):
+
+```bash
+cd api
+npm run search -- "How many days of annual leave do staff get?"
+```
+
+Then ask for an answer with citations:
+
+```bash
+curl -N -X POST http://localhost:3001/api/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question":"How many days of annual leave do staff get?"}'
+```
+
+Or, easier to read, `npm run ask -- "How many days of annual leave do staff get?"` prints the answer as plain text followed by the cited chunks.
+
+The stream sends `sources` (the numbered chunks given to Claude, with chunk ids and scores), then `token` events as the answer is written, then `done` with `cited` (which `[n]` markers the answer used, mapped to chunk ids) and `unknownCitations` (any number with no matching source). If the browser or curl disconnects, the Claude call is stopped so it stops using tokens. Test questions with expected answers are in `docs/evening3-questions.md`.
+
 ## API
 
 | Method | Path | What it does |
@@ -73,7 +94,7 @@ Only `POST /api/ask` calls Claude, so everything else runs without them. Either 
 | GET | `/health` | API up, database reachable, pgvector version |
 | POST | `/api/documents` | Multipart upload (`file`: .pdf, .md or .txt, up to 10 MB). Returns `202` and queues ingestion |
 | GET | `/api/documents` | Documents with status (queued, processing, ready or failed), error and chunk count |
-| POST | `/api/ask` | `{ "question": "..." }`. SSE stream: `sources`, then `token` events, then `done` |
+| POST | `/api/ask` | `{ "question": "..." }`. SSE stream: `sources`, `token` events, then `done` (with `cited` chunks), or `error`. `notice` if a fallback model takes over |
 
 ## Project layout
 
@@ -86,8 +107,10 @@ docdesk/
       queue.ts           queue and Redis connection
       routes/            documents.ts (upload, list), ask.ts (retrieval + Claude over SSE)
       lib/               db.ts, chunk.ts, embed.ts, retrieve.ts, http.ts
+      scripts/           search.ts (top 6 chunks with scores), ask.ts (prints an answer and its citations)
     db/schema.sql        tables and indexes (run on first `docker compose up`)
     .env.example
+  docs/                  evening3-questions.md, test questions and expected answers
   samples/               brightfield-handbook.pdf, a made-up handbook to test with
   docker-compose.yml     pgvector/pgvector:pg16 + redis:7
 ```
@@ -98,8 +121,9 @@ docdesk/
 - **`role "docdesk" does not exist`:** the API reached a different Postgres, not the Docker one. Check that `DATABASE_URL` in `api/.env` uses the port from `docker-compose.yml`.
 - **npm 12 says some packages have install scripts not covered by `allowScripts`:** nothing needs approving on a Mac. `onnxruntime-node` already ships its macOS files and its script only downloads GPU files for Linux; the others (esbuild, fsevents, msgpackr-extract, protobufjs) work without theirs. If the worker ever fails to load the model with an onnxruntime error, run `npm install-scripts approve onnxruntime-node` and `npm install` again.
 - **Embedding model download fails:** the first run fetches `Xenova/all-MiniLM-L6-v2` from huggingface.co. Check your internet connection or VPN, then upload again; the worker retries a failed document up to 3 times.
+- **`/api/ask` sends `error` with "Could not resolve authentication method":** Claude credentials aren't set up. Run `ant auth login`, or set `ANTHROPIC_API_KEY` in `api/.env`, then restart `npm run dev`.
 - **`relation "documents" does not exist`:** the schema only runs when the database volume is new. Reset with `docker compose down -v && docker compose up -d`, or apply it by hand: `docker compose exec -T db psql -U docdesk -d docdesk < api/db/schema.sql`.
 
 ## Next steps
 
-Streaming answers with citations, the Next.js UI, hybrid search with an eval set, and deployment.
+Hardened streaming (evening 4), the Next.js UI (evening 5), hybrid search with an eval set (evening 6), and deployment (evening 7).
