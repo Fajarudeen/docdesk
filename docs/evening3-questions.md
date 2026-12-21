@@ -19,23 +19,23 @@ Questions about `samples/brightfield-handbook.pdf`, with the answer the handbook
 
 ## Results
 
-Run of 2026-12-21, chunk size 1200 (the default), embeddings all-MiniLM-L6-v2, model from CLAUDE_MODEL.
+Run of 2026-12-21, chunk size 1200 (the default), embeddings all-MiniLM-L6-v2, answers by Gemini (`gemini-3.5-flash-lite`, `LLM_PROVIDER=gemini`). Claude has not been run.
 
 **Retrieval (checked with `npm run search`, no Claude call):** for all 11 answerable questions the expected part ranks first. Because the handbook has only 4 parts, "top 6" returns all of them, so the rank is what matters. Smaller chunks were not tried because the right part is already first every time.
 
-**Answers and citations: not run yet.** `ANTHROPIC_API_KEY` is empty and `ant auth login` has not been done, so `/api/ask` stops with "Could not resolve authentication method". Fill in Pass? and Cited after a run with credentials (`npm run ask -- "question"`).
+**Answers and citations (Gemini, run of 2026-12-21):** all 12 answers are correct against the handbook, including question 12, which gets "I couldn't find that in the uploaded documents." with no citations. No answer cited a source number that does not exist. Questions 1, 8 and 9 gave the right facts but no `[n]` marker at all, so 9 of the 11 answerable questions are cited. Question 6 hit a temporary Gemini 503 ("high demand") on the first try and passed on retry. These checks were read by hand, and the set is small. A different model may behave differently.
 
 | # | Retrieval | Pass? | Cited | Notes |
 |---|---|---|---|---|
-| 1 | ok: part 2 first (0.562) | not run | not run | |
-| 2 | ok: part 1 first (0.594) | not run | not run | |
-| 3 | ok: part 1 first (0.570) | not run | not run | |
-| 4 | ok: part 2 first (0.400) | not run | not run | |
-| 5 | ok: part 3 first (0.295), part 2 third | not run | not run | |
-| 6 | ok: part 3 first (0.295) | not run | not run | |
-| 7 | ok: part 3 first (0.352) | not run | not run | |
-| 8 | ok: part 2 first (0.563) | not run | not run | |
-| 9 | ok: part 2 first (0.400) | not run | not run | |
-| 10 | ok: part 3 first (0.384) | not run | not run | |
-| 11 | ok: part 4 first (0.648) | not run | not run | |
-| 12 | ok: best score only 0.121, as expected for a topic not in the handbook | not run | not run | |
+| 1 | ok: part 2 first (0.562) | yes | no: no [n] |  |
+| 2 | ok: part 1 first (0.594) | yes | yes |  |
+| 3 | ok: part 1 first (0.570) | yes | yes |  |
+| 4 | ok: part 2 first (0.400) | yes | yes |  |
+| 5 | ok: part 3 first (0.295), part 2 third | yes | yes |  |
+| 6 | ok: part 3 first (0.295) | yes | yes | retried after a 503 |
+| 7 | ok: part 3 first (0.352) | yes | yes |  |
+| 8 | ok: part 2 first (0.563) | yes | no: no [n] |  |
+| 9 | ok: part 2 first (0.400) | yes | no: no [n] |  |
+| 10 | ok: part 3 first (0.384) | yes | yes |  |
+| 11 | ok: part 4 first (0.648) | yes | yes |  |
+| 12 | ok: best score only 0.121, as expected for a topic not in the handbook | yes | n/a: none expected |  |

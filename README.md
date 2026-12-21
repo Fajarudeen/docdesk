@@ -55,7 +55,7 @@ Then add your Claude credentials (below), upload `samples/brightfield-handbook.p
 Only `POST /api/ask` calls a model; uploading, indexing and `npm run search` work without one. Pick the provider with `LLM_PROVIDER` in `api/.env` and restart `npm run dev`. Keys stay in `api/.env`, which git ignores.
 
 - **Claude** (default, paid): `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` from the Claude Console, or sign in once with `ant auth login`.
-- **Gemini** (free tier available, with rate limits): `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...` from aistudio.google.com. `GEMINI_MODEL` defaults to `gemini-2.5-flash`.
+- **Gemini** (free tier available, with rate limits): `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...` from aistudio.google.com. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
 
 Answer quality and citation habits differ between models, so re-run the question set when you switch.
 
@@ -68,7 +68,7 @@ LLM_PROVIDER=anthropic              # or gemini
 ANTHROPIC_API_KEY=                  # leave empty if you used `ant auth login`
 CLAUDE_MODEL=claude-opus-5-5
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 DATABASE_URL=postgres://docdesk:docdesk@localhost:5433/docdesk
 REDIS_HOST=localhost
 REDIS_PORT=6379
@@ -130,7 +130,7 @@ npm run eval                   # retrieval eval (see below); add -- --write to s
 
 The one question that isn't in the handbook (dress code) gets a best score of 0.085, against 0.256 for the weakest answerable question.
 
-Read this result with care: the handbook is only 4 chunks, so "top 6" always contains the right part and both modes tie. The eval shows retrieval is sound on this document, not that hybrid beats vector-only; that needs a larger document set. It also covers retrieval only. The checks of Claude's answers and citations in `docs/evening3-questions.md` have not been filled in yet, because they need an API key.
+Read this result with care: the handbook is only 4 chunks, so "top 6" always contains the right part and both modes tie. The eval shows retrieval is sound on this document, not that hybrid beats vector-only; that needs a larger document set. It also covers retrieval only. The answer and citation checks in `docs/evening3-questions.md` were run once by hand with Gemini (`gemini-3.5-flash-lite`): all 12 answers were correct, but 3 of the 11 answerable ones carried no `[n]` citation. They have not been run with Claude.
 
 ## Deploy with Docker
 
