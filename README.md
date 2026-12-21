@@ -4,7 +4,7 @@ Ask questions about your own documents and get answers with numbered citations b
 
 Upload a PDF, Markdown or text file; a background worker extracts, chunks and embeds it into PostgreSQL with pgvector; then ask a question and Claude streams an answer over Server-Sent Events, citing the passages it used.
 
-> Status: work in progress (evening 3 of 7: retrieval and cited answers; retrieval checked, answers need Claude credentials).
+> Status: work in progress (evening 4 of 7: safety limits; answer checks still need Claude credentials).
 
 ## Stack
 
@@ -87,6 +87,12 @@ Or, easier to read, `npm run ask -- "How many days of annual leave do staff get?
 
 The stream sends `sources` (the numbered chunks given to Claude, with chunk ids and scores), then `token` events as the answer is written, then `done` with `cited` (which `[n]` markers the answer used, mapped to chunk ids) and `unknownCitations` (any number with no matching source). If the browser or curl disconnects, the Claude call is stopped so it stops using tokens. Test questions with expected answers are in `docs/evening3-questions.md`.
 
+### Limits and validation
+
+- `POST /api/ask` accepts `{ "question": "..." }` with 3 to 1000 characters (trimmed). Anything else gets `400`; a body over 16 KB gets `413`; invalid JSON gets `400`.
+- Each IP can ask 20 questions an hour (`ASK_LIMIT_PER_HOUR` in `api/.env`). Past that the API answers `429` with `RateLimit` headers showing the budget. Behind a reverse proxy set `TRUST_PROXY=1`.
+- If the client disconnects mid-answer, the Claude call is aborted so it stops using tokens.
+
 ## API
 
 | Method | Path | What it does |
@@ -126,4 +132,4 @@ docdesk/
 
 ## Next steps
 
-Hardened streaming (evening 4), the Next.js UI (evening 5), hybrid search with an eval set (evening 6), and deployment (evening 7).
+The Next.js UI (evening 5), hybrid search with an eval set (evening 6), and deployment (evening 7).

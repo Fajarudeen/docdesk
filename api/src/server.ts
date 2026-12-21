@@ -1,11 +1,14 @@
 import express from "express";
 import { pool } from "./lib/db.js";
 import { asyncHandler, errorHandler } from "./lib/http.js";
+import { askLimiter } from "./lib/rateLimit.js";
 import { askRouter } from "./routes/ask.js";
 import { documentsRouter } from "./routes/documents.js";
 
 const app = express();
-app.use(express.json());
+// Behind a reverse proxy (Docker, a host like Fly or Render) set TRUST_PROXY=1 so the rate limit sees the real client IP.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+app.use(express.json({ limit: "16kb" })); // questions are short; refuse big bodies early
 
 // Liveness plus a real database round trip, so "ok" means the API can reach Postgres.
 app.get(
@@ -23,6 +26,7 @@ app.get(
 );
 
 app.use("/api", documentsRouter);
+app.use("/api/ask", askLimiter);
 app.use("/api", askRouter);
 app.use(errorHandler);
 

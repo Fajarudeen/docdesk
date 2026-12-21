@@ -19,6 +19,7 @@
     "@huggingface/transformers": "^4.3.2",
     "bullmq": "^6.9.0",
     "express": "^4.22.3",
+    "express-rate-limit": "^8.7.6",
     "ioredis": "^6.2.0",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
