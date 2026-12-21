@@ -76,8 +76,8 @@ PORT=3001
 ASK_LIMIT_PER_HOUR=20               # questions per IP per hour
 WEB_ORIGIN=http://localhost:3000    # origin(s) allowed to call the API
 # TRUST_PROXY=1                     # set behind a reverse proxy
-# DEMO_MODE=true                    # turn uploads off for visitors
-# DEMO_PASSWORD=                    # with DEMO_MODE: let people with this password upload
+# DEMO_MODE=true                    # turn uploads and removals off for visitors
+# DEMO_PASSWORD=                    # with DEMO_MODE: let people with this password add or remove documents
 ```
 
 The web app reads `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`, see `web/.env.example`).
@@ -90,6 +90,7 @@ The web app reads `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`, see `w
 | GET | `/api/config` | `{ demo, uploads: "open" \| "password" \| "disabled" }`, used by the UI |
 | POST | `/api/documents` | Multipart upload (`file`: .pdf, .md or .txt, up to 10 MB). `202`, ingestion is queued |
 | GET | `/api/documents` | Documents with status (queued, processing, ready, failed), error and chunk count |
+| DELETE | `/api/documents/:id` | Removes a document and its chunks (`204`, or `404` if unknown). Same demo-mode check as upload. A queued job for it is skipped |
 | GET | `/api/chunks/:id` | Full text of one stored passage |
 | POST | `/api/ask` | `{ "question": "..." }`. SSE stream: `sources`, then `token` events, then `done` (or `error`; `notice` if a fallback model takes over) |
 
@@ -141,7 +142,7 @@ cp .env.production.example .env.production      # fill in the passwords, key and
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 
-`NEXT_PUBLIC_API_URL` is compiled into the web app at build time, so set it to the API's public address before building. Demo mode is on by default in this file: visitors can ask questions about the documents already indexed but can't upload unless `DEMO_PASSWORD` is set and they enter it in the UI. Index your documents first by running the stack with a password, or locally before copying the data.
+`NEXT_PUBLIC_API_URL` is compiled into the web app at build time, so set it to the API's public address before building. Demo mode is on by default in this file: visitors can ask questions about the documents already indexed but can't upload or remove documents unless `DEMO_PASSWORD` is set and they enter it in the UI. Index your documents first by running the stack with a password, or locally before copying the data.
 
 ## Limits and next steps
 

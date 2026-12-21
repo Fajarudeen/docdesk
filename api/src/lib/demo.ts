@@ -27,7 +27,7 @@ export function passwordMatches(supplied: string | undefined, expected = demoPas
 export const uploadGuard: RequestHandler = (req, res, next) => {
   const access = uploadAccess();
   if (access === "open") return next();
-  if (access === "disabled") return void res.status(403).json({ error: "Uploads are turned off in this demo." });
+  if (access === "disabled") return void res.status(403).json({ error: "Adding and removing documents is turned off in this demo." });
   if (passwordMatches(req.get("x-demo-password"))) return next();
-  res.status(401).json({ error: "Uploads need the demo password." });
+  res.status(401).json({ error: "Adding or removing documents needs the demo password." });
 };

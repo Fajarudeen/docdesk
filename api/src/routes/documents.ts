@@ -44,6 +44,16 @@ documentsRouter.post("/documents", upload.single("file"), asyncHandler(async (re
   res.status(202).json({ id: documentId, status: "queued" });
 }));
 
+// Removes a document and, through ON DELETE CASCADE, all of its chunks. Search stops seeing it at once.
+documentsRouter.delete("/documents/:id", asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "id must be a positive integer" });
+  const { rowCount } = await pool.query("DELETE FROM documents WHERE id = $1", [id]);
+  if (!rowCount) return res.status(404).json({ error: "document not found" });
+  // A job still in the queue for this document is skipped by the worker when it finds the row gone.
+  res.status(204).end();
+}));
+
 documentsRouter.get("/documents", asyncHandler(async (_req, res) => {
   const { rows } = await pool.query(
     `SELECT d.id, d.title, d.status, d.error, d.created_at,

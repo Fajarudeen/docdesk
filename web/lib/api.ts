@@ -69,6 +69,13 @@ export async function uploadDocument(file: File, demoPassword?: string): Promise
   if (!res.ok) throw new Error(await errorMessage(res));
 }
 
+export async function deleteDocument(id: number | string, demoPassword?: string): Promise<void> {
+  const headers: Record<string, string> = demoPassword ? { "X-Demo-Password": demoPassword } : {};
+  const res = await fetch(`${API}/api/documents/${id}`, { method: "DELETE", headers });
+  // 404 means it is already gone, which is what the user wanted.
+  if (!res.ok && res.status !== 404) throw new Error(await errorMessage(res));
+}
+
 export async function getPassage(chunkId: number): Promise<Passage> {
   const res = await fetch(`${API}/api/chunks/${chunkId}`);
   if (!res.ok) throw new Error(await errorMessage(res));

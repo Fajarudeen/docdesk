@@ -33,6 +33,7 @@ app.get(
 app.get("/api/config", (_req, res) => res.json({ demo: demoMode, uploads: uploadAccess() }));
 
 app.post("/api/documents", uploadGuard); // runs before the upload handler in documentsRouter
+app.delete("/api/documents/:id", uploadGuard); // removing needs the same access as adding
 app.use("/api", documentsRouter);
 app.use("/api", chunksRouter);
 app.use("/api/ask", askLimiter);

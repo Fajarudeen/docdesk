@@ -13,11 +13,20 @@ async function readText(filename: string, buf: Buffer): Promise<string> {
   return buf.toString("utf8"); // .md / .txt
 }
 
+async function documentExists(id: number): Promise<boolean> {
+  const { rowCount } = await pool.query("SELECT 1 FROM documents WHERE id = $1", [id]);
+  return (rowCount ?? 0) > 0;
+}
+
 const worker = new Worker<IngestJob>(
   "ingest",
   async (job) => {
     const { documentId, filename, base64 } = job.data;
     const tag = `[doc ${documentId}] ${filename}`;
+    if (!(await documentExists(documentId))) {
+      console.log(`${tag}: deleted before processing, skipping`);
+      return { skipped: true };
+    }
     console.log(`${tag}: started (attempt ${job.attemptsMade + 1})`);
     await pool.query("UPDATE documents SET status = 'processing', error = NULL WHERE id = $1", [documentId]);
 
@@ -31,10 +40,19 @@ const worker = new Worker<IngestJob>(
     console.log(`${tag}: ${text.length} characters -> ${chunks.length} chunks`);
 
     // Replaces any chunks from an earlier attempt in one transaction, so retries never duplicate them.
-    await storeChunks(documentId, chunks, async (done, total) => {
-      await job.updateProgress(Math.round((done / total) * 100));
-      console.log(`${tag}: embedded ${done}/${total}`);
-    });
+    try {
+      await storeChunks(documentId, chunks, async (done, total) => {
+        await job.updateProgress(Math.round((done / total) * 100));
+        console.log(`${tag}: embedded ${done}/${total}`);
+      });
+    } catch (err) {
+      // Deleted while embedding: the insert hits the foreign key. Nothing to retry.
+      if (!(await documentExists(documentId))) {
+        console.log(`${tag}: deleted while processing, skipping`);
+        return { skipped: true };
+      }
+      throw err;
+    }
 
     await pool.query("UPDATE documents SET status = 'ready' WHERE id = $1", [documentId]);
     console.log(`${tag}: ready`);
