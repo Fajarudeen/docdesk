@@ -4,7 +4,7 @@ Ask questions about your own documents and get answers with numbered citations b
 
 Upload a PDF, Markdown or text file; a background worker extracts, chunks and embeds it into PostgreSQL with pgvector; then ask a question and Claude streams an answer over Server-Sent Events, citing the passages it used.
 
-> Status: work in progress (evening 4 of 7: safety limits; answer checks still need Claude credentials).
+> Status: work in progress (evening 5 of 7: web UI; answer checks still need Claude credentials).
 
 ## Stack
 
@@ -13,7 +13,7 @@ Upload a PDF, Markdown or text file; a background worker extracts, chunks and em
 - **Database:** PostgreSQL 16 + pgvector (vector search) and full-text search
 - **Embeddings:** all-MiniLM-L6-v2 via `@huggingface/transformers`, run locally (no extra API key)
 - **LLM:** Claude API (`@anthropic-ai/sdk`), model set by `CLAUDE_MODEL`
-- **Frontend (coming):** Next.js + Tailwind
+- **Frontend:** Next.js (App Router) + Tailwind CSS in `web/`
 
 ## Run it locally
 
@@ -39,6 +39,18 @@ Check it:
 curl http://localhost:3001/health
 # {"ok":true,"db":"up","pgvector":"0.8.x"}
 ```
+
+### Web UI
+
+With the API and worker running, start the web app in a third terminal:
+
+```bash
+cd web
+npm install
+npm run dev            # http://localhost:3000
+```
+
+Upload a file (its status updates by itself while it is indexed), then ask a question. The answer streams in, `[n]` markers and the source chips under it are clickable, and clicking one shows the exact passage. The chat reads the answer stream with `fetch` and a `ReadableStream`; the Stop button aborts the request, which also stops the Claude call. The API address comes from `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`, see `web/.env.example`), and the API allows the web origin set in `WEB_ORIGIN`.
 
 ### Index a document
 
@@ -100,6 +112,7 @@ The stream sends `sources` (the numbered chunks given to Claude, with chunk ids 
 | GET | `/health` | API up, database reachable, pgvector version |
 | POST | `/api/documents` | Multipart upload (`file`: .pdf, .md or .txt, up to 10 MB). Returns `202` and queues ingestion |
 | GET | `/api/documents` | Documents with status (queued, processing, ready or failed), error and chunk count |
+| GET | `/api/chunks/:id` | The full text of one stored passage (used by the UI to show a citation) |
 | POST | `/api/ask` | `{ "question": "..." }`. SSE stream: `sources`, `token` events, then `done` (with `cited` chunks), or `error`. `notice` if a fallback model takes over |
 
 ## Project layout
@@ -116,6 +129,7 @@ docdesk/
       scripts/           search.ts (top 6 chunks with scores), ask.ts (prints an answer and its citations)
     db/schema.sql        tables and indexes (run on first `docker compose up`)
     .env.example
+  web/                   Next.js + Tailwind UI (app/, components/, lib/api.ts)
   docs/                  evening3-questions.md, test questions and expected answers
   samples/               brightfield-handbook.pdf, a made-up handbook to test with
   docker-compose.yml     pgvector/pgvector:pg16 + redis:7
