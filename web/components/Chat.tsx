@@ -87,8 +87,25 @@ export function Chat({ readyCount }: { readyCount: number }) {
         )}
         {turns.map((t) => {
           const cited = new Set(t.done?.cited.map((c) => c.n));
-          // Once the answer is done, show only the sources it cited (or all of them if it cited none).
-          const chips = t.done && cited.size > 0 ? t.sources.filter((s) => cited.has(s.n)) : t.sources;
+          // Chips are evidence, so they show only the sources the answer cited, in citation order.
+          // An answer that cites nothing (e.g. "I couldn't find that") gets its searched passages tucked away.
+          const citedSources = t.sources.filter((s) => cited.has(s.n));
+          const finished = !t.running && (t.done !== null || t.error !== null);
+          const searched = finished && citedSources.length === 0 ? t.sources : [];
+          const chip = (s: Source) => (
+            <button
+              key={s.n}
+              onClick={() => void show(t.id, s)}
+              title={`${s.title}, part ${s.chunkIndex + 1}`}
+              className={`max-w-full truncate rounded-full border px-3 py-1 text-xs ${
+                open?.turnId === t.id && open.source.n === s.n
+                  ? "border-indigo-400 bg-indigo-50 text-indigo-800"
+                  : "border-stone-300 bg-white text-stone-700 hover:border-stone-400"
+              }`}
+            >
+              [{s.n}] {s.title} · part {s.chunkIndex + 1}
+            </button>
+          );
           return (
             <div key={t.id} className="space-y-3">
               <p className="font-medium">{t.question}</p>
@@ -115,22 +132,19 @@ export function Chat({ readyCount }: { readyCount: number }) {
                   {t.error}
                 </p>
               )}
-              {chips.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {chips.map((s) => (
-                    <button
-                      key={s.n}
-                      onClick={() => void show(t.id, s)}
-                      className={`rounded-full border px-3 py-1 text-xs ${
-                        open?.turnId === t.id && open.source.n === s.n
-                          ? "border-indigo-400 bg-indigo-50 text-indigo-800"
-                          : "border-stone-300 bg-white text-stone-700 hover:border-stone-400"
-                      }`}
-                    >
-                      [{s.n}] {s.title} · part {s.chunkIndex + 1}
-                    </button>
-                  ))}
+              {citedSources.length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-xs font-medium text-stone-500">Sources</p>
+                  <div className="flex flex-wrap gap-2">{citedSources.map(chip)}</div>
                 </div>
+              )}
+              {searched.length > 0 && (
+                <details className="text-xs text-stone-500">
+                  <summary className="cursor-pointer select-none hover:text-stone-700">
+                    No sources cited. Passages searched ({searched.length})
+                  </summary>
+                  <div className="mt-2 flex flex-wrap gap-2">{[...searched].sort((x, y) => x.chunkIndex - y.chunkIndex).map(chip)}</div>
+                </details>
               )}
               {open?.turnId === t.id && (
                 <blockquote className="rounded-lg border-l-4 border-indigo-300 bg-stone-50 p-3 text-sm text-stone-700">
