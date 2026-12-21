@@ -53,7 +53,11 @@ export async function listDocuments(): Promise<Doc[]> {
   return res.json();
 }
 
-export type Config = { demo: boolean; uploads: "open" | "password" | "disabled" };
+export type Config = {
+  demo: boolean;
+  uploads: "open" | "password" | "disabled";
+  llm?: { provider: "anthropic" | "gemini"; model: string };
+};
 
 export async function getConfig(): Promise<Config> {
   const res = await fetch(`${API}/api/config`, { cache: "no-store" });

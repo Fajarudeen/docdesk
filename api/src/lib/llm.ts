@@ -21,6 +21,7 @@ export interface LlmResult {
 
 export interface LlmProvider {
   name: "anthropic" | "gemini";
+  model: string;
   stream(req: LlmRequest): Promise<LlmResult>;
 }
 
@@ -37,6 +38,7 @@ function anthropicProvider(): LlmProvider {
 
   return {
     name: "anthropic",
+    model,
     async stream(req) {
       const stream = client.beta.messages.stream(
         {
@@ -90,6 +92,7 @@ function geminiProvider(): LlmProvider {
 
   return {
     name: "gemini",
+    model,
     async stream(req) {
       const key = process.env.GEMINI_API_KEY;
       if (!key) {

@@ -4,7 +4,7 @@ import { asyncHandler, errorHandler } from "./lib/http.js";
 import { cors } from "./lib/cors.js";
 import { demoMode, uploadAccess, uploadGuard } from "./lib/demo.js";
 import { askLimiter } from "./lib/rateLimit.js";
-import { askRouter } from "./routes/ask.js";
+import { askRouter, llm } from "./routes/ask.js";
 import { chunksRouter } from "./routes/chunks.js";
 import { documentsRouter } from "./routes/documents.js";
 
@@ -30,7 +30,10 @@ app.get(
 );
 
 // What the UI needs to know: is this a demo, and can visitors upload?
-app.get("/api/config", (_req, res) => res.json({ demo: demoMode, uploads: uploadAccess() }));
+// Public settings the UI needs. The model name is shown to users; no credentials are involved.
+app.get("/api/config", (_req, res) =>
+  res.json({ demo: demoMode, uploads: uploadAccess(), llm: { provider: llm.name, model: llm.model } }),
+);
 
 app.post("/api/documents", uploadGuard); // runs before the upload handler in documentsRouter
 app.delete("/api/documents/:id", uploadGuard); // removing needs the same access as adding

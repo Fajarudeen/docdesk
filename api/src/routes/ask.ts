@@ -6,7 +6,7 @@ import { retrieve, type Source } from "../lib/retrieve.js";
 
 // Claude or Gemini, chosen by LLM_PROVIDER. Credentials are checked on the first request,
 // so the rest of the API runs without them.
-const llm = createProvider();
+export const llm = createProvider();
 
 const SYSTEM = `You answer questions about the user's documents using only the numbered sources provided.
 - Put a citation like [1] or [2][3] right after each statement, using the source numbers given.
