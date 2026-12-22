@@ -40,7 +40,7 @@ export function Answer({ text, sources, order, onCite }: Props) {
             type="button"
             onClick={() => onCite(source)}
             title={`${source.title}`}
-            className="mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-indigo-50 px-1 align-baseline text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+            className="mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-cyan-50 px-1 align-baseline text-[11px] font-semibold text-cyan-700 hover:bg-cyan-100"
           >
             {order.get(n)}
           </button>,

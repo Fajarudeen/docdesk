@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Answer, citationOrder } from "@/components/Answer";
-import { Alert, Chevron, Logo, Menu, Plus, Search, Send, Sparkle, Spinner, StopSquare } from "@/components/icons";
+import { Alert, Chevron, Menu, Plus, Search, Send, Sparkle, Spinner, StopSquare } from "@/components/icons";
 import { getPassage, streamAnswer, type DoneInfo, type Passage, type Source } from "@/lib/api";
 
 type Turn = {
@@ -122,7 +122,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
       <li
         key={s.n}
         className={`overflow-hidden rounded-xl border bg-white transition ${
-          isOpen ? "border-indigo-200 shadow-sm ring-4 ring-indigo-500/5" : "border-slate-200 hover:border-slate-300"
+          isOpen ? "border-cyan-200 shadow-sm ring-4 ring-cyan-500/5" : "border-slate-200 hover:border-slate-300"
         }`}
       >
         <button
@@ -132,7 +132,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
           className="flex w-full items-start gap-3 px-3.5 py-3 text-left"
         >
           {badge !== undefined ? (
-            <span className="mt-px flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-indigo-50 px-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
+            <span className="mt-px flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-cyan-50 px-1 text-[11px] font-semibold text-cyan-700 ring-1 ring-cyan-100">
               {badge}
             </span>
           ) : (
@@ -175,6 +175,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
         >
           <Menu className="h-5 w-5" />
         </button>
+        <img src="/logo-mark.png" alt="" className="h-7 w-7 md:hidden" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[15px] font-semibold tracking-tight">Ask your documents</h1>
           <p className="truncate text-xs text-slate-500">
@@ -208,9 +209,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
         <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
           {turns.length === 0 ? (
             <div className="animate-fade-up flex min-h-[55vh] flex-col items-center justify-center text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-lg shadow-indigo-500/25">
-                <Logo className="h-7 w-7" />
-              </div>
+              <img src="/logo-mark.png" alt="DocDesk" className="h-14 w-14 rounded-2xl shadow-lg shadow-indigo-500/20" />
               <h2 className="mt-5 text-xl font-semibold tracking-tight sm:text-2xl">
                 {noDocs ? "Add a document to get started" : "What would you like to know?"}
               </h2>
@@ -223,7 +222,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
                 <button
                   type="button"
                   onClick={onOpenLibrary}
-                  className="mt-6 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 md:hidden"
+                  className="mt-6 rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:from-cyan-600 hover:to-indigo-700 md:hidden"
                 >
                   Open library
                 </button>
@@ -235,7 +234,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
                         key={s}
                         type="button"
                         onClick={() => void ask(s)}
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm text-slate-700 shadow-sm transition hover:-translate-y-px hover:border-indigo-200 hover:shadow-md"
+                        className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm text-slate-700 shadow-sm transition hover:-translate-y-px hover:border-cyan-200 hover:shadow-md"
                       >
                         {s}
                       </button>
@@ -262,20 +261,20 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
                   <div key={t.id} className="space-y-5">
                     {/* Question */}
                     <div className="animate-fade-up flex justify-end">
-                      <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo-600 px-4 py-2.5 text-[15px] leading-relaxed text-white shadow-sm">
+                      <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-r from-indigo-600 to-indigo-500 px-4 py-2.5 text-[15px] leading-relaxed text-white shadow-sm">
                         {t.question}
                       </p>
                     </div>
 
                     {/* Answer */}
                     <div className="animate-fade-up flex gap-3">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-sm">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-indigo-600 text-white shadow-sm">
                         <Sparkle className="h-4 w-4" />
                       </div>
                       <div className="min-w-0 flex-1 space-y-4 pt-1">
                         {thinking && (
                           <p className="flex items-center gap-2 text-sm text-slate-500">
-                            <Spinner className="h-4 w-4 text-indigo-500" />
+                            <Spinner className="h-4 w-4 text-cyan-500" />
                             {t.sources.length ? `Reading ${t.sources.length} passages` : "Searching your documents"}
                           </p>
                         )}
@@ -283,7 +282,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
                           <div>
                             <Answer text={t.answer} sources={t.sources} order={order} onCite={(s) => void show(t.id, s)} />
                             {t.running && (
-                              <span className="ml-0.5 inline-block h-4 w-[3px] animate-pulse rounded-full bg-indigo-400 align-middle" />
+                              <span className="ml-0.5 inline-block h-4 w-[3px] animate-pulse rounded-full bg-cyan-400 align-middle" />
                             )}
                           </div>
                         )}
@@ -338,7 +337,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
           }}
           className="mx-auto w-full max-w-3xl px-4 py-3 sm:px-6 sm:py-4"
         >
-          <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm transition focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10">
+          <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm transition focus-within:border-cyan-300 focus-within:ring-4 focus-within:ring-cyan-500/10">
             <textarea
               ref={box}
               rows={1}
@@ -372,7 +371,7 @@ export function Chat({ readyCount, onOpenLibrary }: Props) {
                 disabled={question.trim().length < 3 || noDocs}
                 aria-label="Send question"
                 title="Send"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-sm transition hover:from-cyan-600 hover:to-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:bg-none"
               >
                 <Send className="h-5 w-5" />
               </button>

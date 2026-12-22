@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteDocument, listDocuments, uploadDocument, type Config, type Doc } from "@/lib/api";
-import { Alert, Close, Lock, Logo, Spinner, Trash, Upload } from "@/components/icons";
+import { Alert, Close, Lock, Spinner, Trash, Upload } from "@/components/icons";
 
 const ACCEPT = [".pdf", ".md", ".txt"];
 
@@ -101,9 +101,7 @@ export function Documents({ config, onReadyCount, onClose }: Props) {
     <div className="flex h-full flex-col border-r border-slate-200 bg-white">
       {/* Brand */}
       <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-100 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-sm shadow-indigo-500/30">
-          <Logo className="h-5 w-5" />
-        </div>
+        <img src="/logo-mark.png" alt="DocDesk" className="h-9 w-9 rounded-lg" />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold tracking-tight">DocDesk</p>
           <p className="truncate text-xs text-slate-500">Cited answers from your files</p>
@@ -140,7 +138,7 @@ export function Documents({ config, onReadyCount, onClose }: Props) {
               }}
               placeholder="Needed to add or remove files"
               autoComplete="off"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition placeholder:text-slate-400 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10"
             />
           </label>
         )}
@@ -158,11 +156,11 @@ export function Documents({ config, onReadyCount, onClose }: Props) {
             }}
             className={`group flex cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-3.5 transition ${
               dragging
-                ? "border-indigo-400 bg-indigo-50"
-                : "border-slate-300 bg-slate-50/60 hover:border-indigo-300 hover:bg-indigo-50/40"
+                ? "border-cyan-400 bg-cyan-50"
+                : "border-slate-300 bg-slate-50/60 hover:border-cyan-300 hover:bg-cyan-50/40"
             } ${uploading ? "pointer-events-none opacity-70" : ""}`}
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200 transition group-hover:ring-indigo-200">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-cyan-600 shadow-sm ring-1 ring-slate-200 transition group-hover:ring-cyan-200">
               {uploading ? <Spinner className="h-4 w-4" /> : <Upload className="h-[18px] w-[18px]" />}
             </span>
             <span className="min-w-0">
@@ -233,8 +231,8 @@ export function Documents({ config, onReadyCount, onClose }: Props) {
                   <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                     {busy ? (
                       <>
-                        <Spinner className="h-3 w-3 text-indigo-500" />
-                        <span className="text-indigo-600">{d.status === "queued" ? "Waiting to index" : "Indexing"}</span>
+                        <Spinner className="h-3 w-3 text-cyan-500" />
+                        <span className="text-cyan-600">{d.status === "queued" ? "Waiting to index" : "Indexing"}</span>
                       </>
                     ) : d.status === "failed" ? (
                       <span className="truncate text-rose-600" title={d.error ?? undefined}>
